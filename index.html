@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ngọc Rồng Online - Làng Aru</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+        body {
+            background-color: #111;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: white;
+            overflow: hidden;
+        }
+        #game-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 1024px;
+            aspect-ratio: 16 / 9;
+            border: 3px solid #f39c12;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 0 25px rgba(243, 156, 18, 0.4);
+            background: #4fa4f4;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        /* Giao diện HUD kiểu NRO */
+        .hud-top-left {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            background: rgba(0, 0, 0, 0.65);
+            border: 2px solid #e67e22;
+            border-radius: 8px;
+            padding: 8px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            min-width: 210px;
+        }
+        .player-name {
+            font-weight: bold;
+            color: #f1c40f;
+            font-size: 15px;
+            text-shadow: 1px 1px 0 #000;
+        }
+        .bar-container {
+            width: 100%;
+            height: 12px;
+            background: #333;
+            border-radius: 6px;
+            overflow: hidden;
+            border: 1px solid #000;
+            position: relative;
+        }
+        .bar-fill { height: 100%; transition: width 0.2s; }
+        .hp-fill { background: linear-gradient(90deg, #c0392b, #e74c3c); width: 100%; }
+        .ki-fill { background: linear-gradient(90deg, #2980b9, #3498db); width: 100%; }
+        .bar-text {
+            position: absolute;
+            top: -2px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 10px;
+            font-weight: bold;
+            text-shadow: 1px 1px 0 #000;
+        }
+        .power-text {
+            font-size: 12px;
+            color: #2ecc71;
+            font-weight: bold;
+        }
+        /* Hộp thoại NPC */
+        #dialog-box {
+            display: none;
+            position: absolute;
+            bottom: 85px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80%;
+            max-width: 600px;
+            background: rgba(20, 20, 20, 0.92);
+            border: 2px solid #f1c40f;
+            border-radius: 10px;
+            padding: 15px 20px;
+            text-align: center;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.7);
+            z-index: 10;
+        }
+        #dialog-title { color: #f1c40f; font-weight: bold; margin-bottom: 6px; font-size: 16px; }
+        #dialog-content { font-size: 14px; line-height: 1.5; margin-bottom: 12px; }
+        .dialog-btn {
+            background: #e67e22;
+            color: white;
+            border: none;
+            padding: 6px 16px;
+            border-radius: 5px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .dialog-btn:hover { background: #d35400; }
+        /* Thanh phím tắt kỹ năng dưới màn hình */
+        .skill-bar {
+            position: absolute;
+            bottom: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 6px 12px;
+            border-radius: 10px;
+            border: 1px solid #7f8c8d;
+        }
+        .skill-slot {
+            width: 46px;
+            height: 46px;
+            background: #2c3e50;
+            border: 2px solid #f39c12;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: bold;
+            cursor: pointer;
+            position: relative;
+        }
+        .skill-slot span { color: #f1c40f; font-size: 13px; }
+        .controls-hint {
+            margin-top: 10px;
+            font-size: 13px;
+            color: #bdc3c7;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-wrapper">
+    <canvas id="gameCanvas" width="1280" height="720"></canvas>
+
+    <!-- Thông tin nhân vật -->
+    <div class="hud-top-left">
+        <div class="player-name">Son Goku (Trái Đất)</div>
+        <div class="bar-container">
+            <div class="bar-fill hp-fill" id="hp-bar"></div>
+            <div class="bar-text" id="hp-text">HP: 1000 / 1000</div>
+        </div>
+        <div class="bar-container">
+            <div class="bar-fill ki-fill" id="ki-bar"></div>
+            <div class="bar-text" id="ki-text">KI: 1000 / 1000</div>
+        </div>
+        <div class="power-text" id="power-text">Sức mạnh: 1,500</div>
+    </div>
+
+    <!-- Hộp thoại Ông Gohan -->
+    <div id="dialog-box">
+        <div id="dialog-title">Ông Gohan</div>
+        <div id="dialog-content">Chào cháu Goku! Viên Ngọc Rồng 4 sao là kỷ vật của ông để lại. Hãy chăm chỉ luyện võ (nhấn J hoặc K) để bảo vệ Làng Aru nhé!</div>
+        <button class="dialog-btn" onclick="closeDialog()">Đã hiểu (Enter)</button>
+    </div>
+
+    <!-- Thanh kỹ năng -->
+    <div class="skill-bar">
+        <div class="skill-slot" onclick="triggerAction('punch')"><span>J</span>Đấm</div>
+        <div class="skill-slot" onclick="triggerAction('charge')"><span>K</span>Tụ KI</div>
+        <div class="skill-slot" onclick="triggerAction('talk')"><span>E</span>Nói chuyện</div>
+    </div>
+</div>
+
+<div class="controls-hint">
+    Di chuyển: <b>A / D</b> hoặc <b>Mũi tên Trái / Phải</b> | Nhảy: <b>W / Space</b> | Đánh: <b>J</b> | Tụ KI: <b>K</b> | Nói chuyện: <b>E</b>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// 1. TỰ ĐỘNG XÓA NỀN TRẮNG CHO CÁC ẢNH SPRITE PNG/JPG
+function removeWhiteBg(img, tolerance = 240) {
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = img.width;
+    tempCanvas.height = img.height;
+    const tCtx = tempCanvas.getContext('2d');
+    tCtx.drawImage(img, 0, 0);
+    const imgData = tCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
+    const data = imgData.data;
+
+    for (let i = 0; i < data.length; i += 4) {
+        if (data[i] > tolerance && data[i + 1] > tolerance && data[i + 2] > tolerance) {
+            data[i + 3] = 0; // Biến pixel trắng thành trong suốt
+        }
+    }
+    tCtx.putImageData(imgData, 0, 0);
+    return tempCanvas;
+}
+
+// 2. TẢI TÀI NGUYÊN HÌNH ẢNH
+const rawAssets = {
+    goku: 'goku.png',
+    gohan: 'onggohan.png',
+    ball: 'ngoc4sao.png',
+    ground: 'matdat.png',
+    houses: 'nhacua.png',
+    bgFull: 'nenfull.jpg'
+};
+
+const assets = {};
+let loadedCount = 0;
+const totalAssets = Object.keys(rawAssets).length;
+
+for (let key in rawAssets) {
+    const img = new Image();
+    img.src = rawAssets[key];
+    img.onload = () => {
+        // Giữ nguyên nenfull.jpg, các ảnh còn lại tự động lọc bỏ nền trắng
+        if (key === 'bgFull') {
+            assets[key] = img;
+        } else {
+            assets[key] = removeWhiteBg(img, 242);
+        }
+        loadedCount++;
+        if (loadedCount === totalAssets) {
+            requestAnimationFrame(gameLoop);
+        }
+    };
+    img.onerror = () => {
+        console.warn("Không tìm thấy file:", rawAssets[key]);
+        loadedCount++;
+        if (loadedCount === totalAssets) requestAnimationFrame(gameLoop);
+    };
+}
+
+// 3. TỌA ĐỘ CẮT 15 KHUNG HÌNH GOKU TỪ BẢNG SPRITE (Tỉ lệ chuẩn 0.0 -> 1.0)
+// Hàng 1 (Đứng thở): 3 frame
+// Hàng 2 (Chạy): 4 frame
+// Hàng 3 (Nhảy): 3 frame
+// Hàng 4 (Đấm): 3 frame
+// Hàng 5 (Gồng KI): 3 frame
+const gokuAnimations = {
+    idle: [
+        { x: 0.24, y: 0.02, w: 0.16, h: 0.17 },
+        { x: 0.43, y: 0.02, w: 0.16, h: 0.17 },
+        { x: 0.62, y: 0.02, w: 0.16, h: 0.17 }
+    ],
+    run: [
+        { x: 0.12, y: 0.21, w: 0.18, h: 0.17 },
+        { x: 0.31, y: 0.21, w: 0.18, h: 0.17 },
+        { x: 0.50, y: 0.21, w: 0.18, h: 0.17 },
+        { x: 0.69, y: 0.21, w: 0.18, h: 0.17 }
+    ],
+    jump: [
+        { x: 0.21, y: 0.41, w: 0.18, h: 0.17 },
+        { x: 0.41, y: 0.41, w: 0.18, h: 0.17 },
+        { x: 0.61, y: 0.41, w: 0.18, h: 0.17 }
+    ],
+    punch: [
+        { x: 0.21, y: 0.61, w: 0.18, h: 0.17 },
+        { x: 0.41, y: 0.61, w: 0.19, h: 0.17 },
+        { x: 0.61, y: 0.61, w: 0.19, h: 0.17 }
+    ],
+    charge: [
+        { x: 0.21, y: 0.80, w: 0.18, h: 0.18 },
+        { x: 0.40, y: 0.80, w: 0.20, h: 0.18 },
+        { x: 0.60, y: 0.80, w: 0.20, h: 0.18 }
+    ]
+};
+
+// 4. TRẠNG THÁI NHÂN VẬT & THẾ GIỚI
+const groundY = 585; // Mặt đất chuẩn khớp với hình nền
+const player = {
+    x: 420,
+    y: groundY,
+    vx: 0,
+    vy: 0,
+    speed: 6,
+    jumpForce: -15,
+    gravity: 0.8,
+    facing: 1, // 1: Phải, -1: Trái
+    state: 'idle',
+    frameIndex: 0,
+    frameTimer: 0,
+    onGround: true,
+    actionTimer: 0,
+    hp: 1000,
+    maxHp: 1000,
+    ki: 1000,
+    maxKi: 1000,
+    power: 1500
+};
+
+const gohanNPC = { x: 1120, y: groundY + 5, width: 95, height: 115 };
+const dragonBall = { x: 605, y: groundY - 22, width: 65, height: 65, collected: false };
+let floatingTexts = [];
+
+// 5. ĐIỀU KHIỂN BÀN PHÍM
+const keys = {};
+window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (e.code === 'KeyJ') triggerAction('punch');
+    if (e.code === 'KeyK') triggerAction('charge');
+    if (e.code === 'KeyE') triggerAction('talk');
+    if (e.code === 'Enter') closeDialog();
+});
+window.addEventListener('keyup', e => {
+keys[e.code] = false;
+if (e.code === 'KeyK' && player.state === 'charge') {
+player.state = 'idle';
+}
+});
+function triggerAction(type) {
+if (type === 'punch' && player.actionTimer <= 0) {
+player.state = 'punch';
+player.frameIndex = 0;
+player.actionTimer = 18;
+player.power += 15;
+addFloatingText("+15 SM", player.x, player.y - 110, "#2ecc71");
+updateHUD();
+} else if (type === 'charge') {
+player.state = 'charge';
+player.ki = Math.min(player.maxKi, player.ki + 25);
+player.hp = Math.min(player.maxHp, player.hp + 15);
+player.power += 5;
+addFloatingText("+25 KI", player.x, player.y - 110, "#3498db");
+updateHUD();
+} else if (type === 'talk') {
+const dist = Math.abs(player.x - gohanNPC.x);
+if (dist < 150) {
+document.getElementById('dialog-box').style.display = 'block';
+} else {
+addFloatingText("Hãy lại gần Ông Gohan!", player.x, player.y - 110, "#f1c40f");
+}
+}
+}
+function closeDialog() {
+document.getElementById('dialog-box').style.display = 'none';
+}
+function addFloatingText(text, x, y, color) {
+floatingTexts.push({ text, x, y, color, alpha: 1 });
+}
+function updateHUD() {
+document.getElementById('hp-bar').style.width = (player.hp / player.maxHp * 100) + '%';
+document.getElementById('hp-text').innerText = HP: ${player.hp} / ${player.maxHp};
+document.getElementById('ki-bar').style.width = (player.ki / player.maxKi * 100) + '%';
+document.getElementById('ki-text').innerText = KI: ${player.ki} / ${player.maxKi};
+document.getElementById('power-text').innerText = Sức mạnh: ${player.power.toLocaleString()};
+}
+// 6. CẬP NHẬT LOGIC GAME
+function update() {
+if (player.actionTimer > 0) {
+player.actionTimer--;
+if (player.actionTimer === 0) player.state = 'idle';
+}
+// Gồng KI liên tục nếu giữ phím K
+if (keys['KeyK'] && player.onGround) {
+player.state = 'charge';
+player.vx = 0;
+if (Math.random() < 0.2) {
+player.ki = Math.min(player.maxKi, player.ki + 10);
+player.power += 2;
+updateHUD();
+}
+} else if (player.actionTimer <= 0) {
+// Di chuyển trái phải
+if (keys['ArrowLeft'] || keys['KeyA']) {
+player.vx = -player.speed;
+player.facing = -1;
+if (player.onGround) player.state = 'run';
+} else if (keys['ArrowRight'] || keys['KeyD']) {
+player.vx = player.speed;
+player.facing = 1;
+if (player.onGround) player.state = 'run';
+} else {
+player.vx = 0;
+if (player.onGround) player.state = 'idle';
+}
+// Nhảy
+if ((keys['ArrowUp'] || keys['KeyW'] || keys['Space']) && player.onGround) {
+player.vy = player.jumpForce;
+player.onGround = false;
+player.state = 'jump';
+}
+}
+// Vật lý trọng lực
+player.x += player.vx;
+player.y += player.vy;
+if (!player.onGround) {
+player.vy += player.gravity;
+player.state = 'jump';
+}
+if (player.y >= groundY) {
+player.y = groundY;
+player.vy = 0;
+player.onGround = true;
+}
+// Giới hạn màn hình
+if (player.x < 60) player.x = 60;
+if (player.x > canvas.width - 60) player.x = canvas.width - 60;
+// Kiểm tra nhặt Ngọc Rồng 4 sao
+if (!dragonBall.collected && Math.abs(player.x - dragonBall.x) < 55) {
+dragonBall.collected = true;
+player.power += 5000;
+addFloatingText("Nhận Ngọc Rồng 4 Sao (+5,000 SM)!", player.x, player.y - 130, "#f39c12");
+updateHUD();
+}
+// Chuyển khung hình animation
+const animList = gokuAnimations[player.state] || gokuAnimations.idle;
+player.frameTimer++;
+const animSpeed = player.state === 'run' ? 5 : (player.state === 'charge' ? 4 : 9);
+if (player.frameTimer >= animSpeed) {
+player.frameTimer = 0;
+player.frameIndex = (player.frameIndex + 1) % animList.length;
+}
+// Cập nhật chữ bay
+floatingTexts.forEach(ft => {
+ft.y -= 1;
+ft.alpha -= 0.02;
+});
+floatingTexts = floatingTexts.filter(ft => ft.alpha > 0);
+}
+// 7. VẼ ĐỒ HỌA LÊN CANVAS
+function draw() {
+ctx.clearRect(0, 0, canvas.width, canvas.height);
+// Lớp 1: Bầu trời & Núi (lấy từ ảnh nenfull.jpg làm nền trời xa)
+if (assets.bgFull) {
+ctx.drawImage(assets.bgFull, 0, 0, canvas.width, canvas.height);
+}
+// Lớp 2: Nhà cửa Làng Aru (đè lớp PNG sạch nét lên trên)
+if (assets.houses) {
+ctx.drawImage(assets.houses, 0, 0, canvas.width, canvas.height);
+}
+// Lớp 3: Mặt đất cỏ & Cầu gỗ
+if (assets.ground) {
+ctx.drawImage(assets.ground, 0, 0, canvas.width, canvas.height);
+}
+// Lớp 4: Ngọc Rồng 4 sao trên bệ đá
+if (assets.ball && !dragonBall.collected) {
+ctx.drawImage(
+assets.ball,
+dragonBall.x - dragonBall.width / 2,
+dragonBall.y - dragonBall.height / 2,
+dragonBall.width,
+dragonBall.height
+);
+}
+// Lớp 5: NPC Ông Gohan
+if (assets.gohan) {
+ctx.drawImage(
+assets.gohan,
+gohanNPC.x - gohanNPC.width / 2,
+gohanNPC.y - gohanNPC.height,
+gohanNPC.width,
+gohanNPC.height
+);
+// Tên NPC chuẩn NRO
+ctx.font = "bold 15px Arial";
+ctx.textAlign = "center";
+ctx.fillStyle = "#000";
+ctx.fillText("Ông Gohan", gohanNPC.x + 1, gohanNPC.y - gohanNPC.height - 14);
+ctx.fillStyle = "#f1c40f";
+ctx.fillText("Ông Gohan", gohanNPC.x, gohanNPC.y - gohanNPC.height - 15);
+}
+// Lớp 6: Nhân vật Goku
+if (assets.goku) {
+const animList = gokuAnimations[player.state] || gokuAnimations.idle;
+const frame = animList[player.frameIndex % animList.length];
+const sx = frame.x * assets.goku.width;
+const sy = frame.y * assets.goku.height;
+const sw = frame.w * assets.goku.width;
+const sh = frame.h * assets.goku.height;
+const drawW = 105;
+const drawH = 105;
+// Hiệu ứng hào quang vàng khi tụ KI
+if (player.state === 'charge') {
+ctx.save();
+ctx.beginPath();
+ctx.arc(player.x, player.y - drawH / 2, 55 + Math.random() * 8, 0, Math.PI * 2);
+ctx.fillStyle = "rgba(241, 196, 15, 0.35)";
+ctx.fill();
+ctx.restore();
+}
+ctx.save();
+ctx.translate(player.x, player.y);
+ctx.scale(player.facing, 1); // Lật mặt trái/phải
+ctx.drawImage(assets.goku, sx, sy, sw, sh, -drawW / 2, -drawH, drawW, drawH);
+ctx.restore();
+// Tên nhân vật trên đầu
+ctx.font = "bold 14px Arial";
+ctx.textAlign = "center";
+ctx.fillStyle = "#000";
+ctx.fillText("Goku", player.x + 1, player.y - drawH - 7);
+ctx.fillStyle = "#2ecc71";
+ctx.fillText("Goku", player.x, player.y - drawH - 8);
+}
+// Lớp 7: Chữ chỉ số bay lên
+floatingTexts.forEach(ft => {
+ctx.save();
+ctx.globalAlpha = ft.alpha;
+ctx.font = "bold 16px Arial";
+ctx.textAlign = "center";
+ctx.fillStyle = "#000";
+ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+ctx.fillStyle = ft.color;
+ctx.fillText(ft.text, ft.x, ft.y);
+ctx.restore();
+});
+}
+function gameLoop() {
+update();
+draw();
+requestAnimationFrame(gameLoop);
+}
+
